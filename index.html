@@ -1044,7 +1044,7 @@ dialog{background:var(--surface);box-shadow:0 20px 60px rgba(0,0,0,.5)}
     <div class="titre"><h2>Réglages</h2><button class="croix" type="button" data-fermer aria-label="Fermer">✕</button></div>
     <div class="reglages-grille"><section>
     <h3>Ton modèle Runpod (à créer une seule fois)</h3>
-    <p class="tres-discret">Sur runpod.io : Templates → New Template, type Pod. Container Disk 40 Go, Volume Disk 150 Go monté sur /workspace. Les mêmes valeurs servent sur tous tes appareils. Au moment de déployer un Pod, coche « CUDA 13.0 » dans les filtres (ou plus récent) : l'image en a besoin pour les calculs optimisés.</p>
+    <p class="tres-discret">Sur runpod.io : Templates → New Template, type Pod. Container Disk 40 Go, Volume Disk 150 Go monté sur /workspace (avec un volume réseau, choisi au déploiement, c'est lui qui est monté sur /workspace et les modèles sont gardés d'un Pod à l'autre). Les mêmes valeurs servent sur tous tes appareils. Au moment de déployer un Pod, coche « CUDA 13.0 » dans les filtres (ou plus récent) : l'image en a besoin pour les calculs optimisés.</p>
     <div id="manuel-valeurs"></div>
     <div class="rangee" style="margin-top:10px"><button class="bouton petit" type="button" id="btn-cle-nouvelle">Nouvelle clé Studio</button><button class="bouton petit" type="button" id="btn-cle-saisir">Coller une clé Studio</button></div>
     <p class="tres-discret">La clé Studio sert seulement au premier appareil qui se connecte à un Pod neuf. Runpod la voit (elle est dans le modèle) : elle ne donne jamais accès à tes images, chaque appareil reçoit ensuite sa propre clé.</p>
@@ -1173,7 +1173,7 @@ dialog{background:var(--surface);box-shadow:0 20px 60px rgba(0,0,0,.5)}
 <script>
 "use strict";
 const VERSION_APP = "1.0";
-const PAQUET = {fichier: "pod-e832db6d74db.tgz", sha: "e832db6d74dbb2d95eb30e6bda70a944d86e5c52dd13f16d417ed9ffe0037c15"};
+const PAQUET = {fichier: "pod-501d07ae2612.tgz", sha: "501d07ae261239c61047247d09a020775b2b476bc91e225393dbc02a2d1c382f"};
 // PyTorch 2.9.1 pour CUDA 13 : indispensable aux noyaux optimisés de ComfyUI (comfy-kitchen : int8 convrot, nvfp4, fp8,
 // RoPE, RMSNorm), désactivés avec CUDA 12. Demande une machine à pilote récent (r580+) : filtre « CUDA 13.0 » au déploiement.
 // Avec une ancienne image (CUDA 12), le Pod installe lui-même PyTorch CUDA 13 au démarrage si le pilote le permet.
@@ -2400,14 +2400,28 @@ function rendreOfficiels() {
   // Chaque onglet propose son modèle conseillé (Créer, Retoucher, Animer) ; ici seulement, sur une B300,
   // les fichiers que cette carte n'utilisera jamais (int8, ou remplacés par leur version bf16), à supprimer si besoin.
   const box = $("m-officiels"), inut = (A.modeles && A.modeles.inutiles) || [];
-  const sig = inut.map((x) => x.chemin).join("|");
+  const part = (A.modeles && A.modeles.partiels) || {n: 0, go: 0}, dq = A.modeles && A.modeles.disque, autre = !!(A.etat && A.etat.autre_pod);
+  const sig = inut.map((x) => x.chemin).join("|") + `#${part.n}:${part.go}#${dq ? dq.libre_go + "/" + dq.total_go : ""}#${autre}`;
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig; box.textContent = "";
+  if (autre) box.append(el("div", {class: "bloc"}, el("p", {}, el("b", {texte: "Un autre Pod utilise ce volume"})),
+    el("p", {class: "tres-discret", texte: "Deux Pods en même temps sur le même volume réseau peuvent se gêner pendant les téléchargements. Termine l'autre Pod, ou évite d'installer des modèles sur les deux à la fois."})));
+  if (dq) box.append(el("p", {class: "tres-discret"}, `Disque des modèles : ${dq.libre_go} Go libres sur ${dq.total_go} Go. `,
+    el("a", {href: "#", texte: "Revérifier tous les fichiers", onclick: async (e) => { e.preventDefault();
+      if (!(await confirmer("Revérifier tous les fichiers ?", "Studio a gardé l'empreinte des fichiers déjà vérifiés pour ne pas les relire à chaque démarrage. Les oublier : chaque fichier sera relu en entier à sa prochaine installation (plus long sur un volume réseau).", "Revérifier", false))) return;
+      try { await A.canal.appel("reverifier", {}); toast("Les fichiers seront revérifiés à leur prochaine installation."); } catch (er) { toast(er.message, true); } }})));
+  if (part.n) box.append(el("div", {class: "bloc"},
+    el("p", {}, el("b", {texte: `Téléchargements interrompus (${String(part.go).replace(".", ",")} Go)`})),
+    el("p", {class: "tres-discret", texte: `${part.n} fichier(s) incomplet(s) laissé(s) par un Pod arrêté pendant un téléchargement. Ce sont des fichiers publics, inutilisables en l'état ; un nouveau téléchargement repart de zéro.`}),
+    el("button", {class: "bouton plein", type: "button", texte: "Supprimer ces fichiers", onclick: async () => {
+      if (!(await confirmer("Supprimer les téléchargements interrompus ?", `${part.n} fichier(s) incomplet(s), ${String(part.go).replace(".", ",")} Go.`, "Supprimer"))) return;
+      try { const r = await A.canal.appel("supprimer_partiels", {}); toast(`${r.n} fichier(s) supprimé(s).`); A.demandeModeles++; A.versionModeles = -1; boucle(); }
+      catch (e) { toast(e.message, true); } }})));
   if (!inut.length) return;
   const total = String(Math.round(inut.reduce((t, x) => t + (x.go || x.mo / 1024), 0) * 10) / 10).replace(".", ",");
   box.append(el("div", {class: "bloc"},
     el("p", {}, el("b", {texte: `Fichiers inutilisés sur cette carte (${total} Go)`})),
-    el("p", {class: "tres-discret", texte: (A.modeles.b300 ? "Versions int8 (environ 30 fois plus lentes sur une B300) ou remplacées par une version plus adaptée" : "Versions remplacées par celle conseillée pour cette carte") + " : Studio ne s'en sert plus. Les supprimer libère de la place. Rien n'est supprimé sans ta confirmation."}),
+    el("p", {class: "tres-discret", texte: (A.modeles.b300 ? "Versions int8 (environ 30 fois plus lentes sur une B300) ou remplacées par une version plus adaptée" : "Versions remplacées par celle conseillée pour cette carte") + " : Studio ne s'en sert plus sur cette carte. Avec un volume réseau partagé entre plusieurs cartes, une autre carte peut encore s'en servir. Les supprimer libère de la place. Rien n'est supprimé sans ta confirmation."}),
     el("ul", {class: "liste-simple"}, ...inut.map((x) => el("li", {}, el("span", {class: "nom", texte: x.nom}),
       el("span", {class: "taille", texte: x.go >= 1 ? `${x.go} Go` : `${x.mo} Mo`})))),
     el("button", {class: "bouton plein", type: "button", id: "m-liberer", texte: `Supprimer ces ${inut.length} fichiers (${total} Go)`, onclick: () => libererInutiles(inut, total)})));
