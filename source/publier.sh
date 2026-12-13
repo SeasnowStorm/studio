@@ -16,6 +16,9 @@ with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f: f.write(
 subprocess.run(["node", "--check", f.name], check=True)
 PY
 (cd pod/extensions && sha256sum -c --quiet SHA256SUMS) || { echo "ARRÊT : empreintes des extensions"; exit 1; }
+# essais sans carte graphique (graphes, réglages, nœuds de ComfyUI v0.39.2)
+[ -d /home/claude/comfy-ref ] || git clone -q --depth 1 --branch v0.39.2 https://github.com/Comfy-Org/ComfyUI /home/claude/comfy-ref
+timeout 300 python3 tests/essai.py /home/claude/comfy-ref >/dev/null || { echo "ARRÊT : tests/essai.py a échoué"; exit 1; }
 git -C "$DEPOT" pull -q --rebase origin main
 NOUVEAU=$(cut -d' ' -f1 site/paquet.txt)
 PRECEDENT=$(cut -d' ' -f1 "$DEPOT/paquet.txt" 2>/dev/null || true)
@@ -25,7 +28,7 @@ for f in "$DEPOT"/pod-*.tgz; do
   [ "$b" = "$NOUVEAU" ] || [ "$b" = "$PRECEDENT" ] || { git -C "$DEPOT" rm -q "$b" 2>/dev/null || rm -f "$f"; echo "supprimé : $b"; }
 done
 rm -rf "$DEPOT/source"; mkdir -p "$DEPOT/source"
-cp -r construire.py publier.sh app "$DEPOT/source/"
+cp -r construire.py publier.sh app tests "$DEPOT/source/"
 cd "$DEPOT"
 git add -A
 if git diff --cached --quiet; then echo "Rien à publier."; exit 0; fi
