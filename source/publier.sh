@@ -19,6 +19,7 @@ PY
 # essais sans carte graphique (graphes, réglages, nœuds de ComfyUI v0.39.2)
 [ -d /home/claude/comfy-ref ] || git clone -q --depth 1 --branch v0.39.2 https://github.com/Comfy-Org/ComfyUI /home/claude/comfy-ref
 timeout 300 python3 tests/essai.py /home/claude/comfy-ref >/dev/null || { echo "ARRÊT : tests/essai.py a échoué"; exit 1; }
+timeout 120 python3 tests/appli.py site/index.html >/dev/null || { echo "ARRÊT : tests/appli.py a échoué"; exit 1; }
 git -C "$DEPOT" pull -q --rebase origin main
 NOUVEAU=$(cut -d' ' -f1 site/paquet.txt)
 PRECEDENT=$(cut -d' ' -f1 "$DEPOT/paquet.txt" 2>/dev/null || true)

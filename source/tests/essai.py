@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Essais sans carte graphique : inventaire, réglages et graphes ComfyUI de Créer et Retoucher (fineporn v7 et
+"""Essais sans carte graphique : inventaire, réglages et graphes ComfyUI de Créer et Retoucher (fineporn v5 et
 modules), existence des nœuds dans ComfyUI v0.39.2 et les extensions livrées, et absence de restes des onglets
 retirés. Usage : python3 tests/essai.py /chemin/vers/ComfyUI-v0.39.2"""
 import json
@@ -27,7 +27,7 @@ def faux(rel, dtype="F8_E4M3"):
         f.truncate(120 * 1024 ** 2)   # fichier creux : Studio ignore les modèles de moins de 100 Mo
 
 
-faux("diffusion_models/krea-2/FinePorn_V7_FP8.safetensors")
+faux("diffusion_models/krea-2/finepornV5_bf16.safetensors", "BF16")
 faux("text_encoders/qwen3vl_4b_bf16.safetensors", "BF16")
 faux("vae/qwen_image_vae.safetensors", "BF16")
 for n in ("krea2_identity_edit_v2", "krea2_general_edit_v2", "krea2_identity_edit_v1_2", "krea2_anypaint_rank32",
@@ -62,13 +62,13 @@ def verifie(cond, quoi):
 
 inv = studio.inventaire()
 fp = next((m for m in inv["principaux"] if "fineporn" in m["rel"].lower()), None)
-verifie(fp is not None, "fineporn v7 détecté comme modèle principal")
+verifie(fp is not None, "fineporn v5 détecté comme modèle principal")
 if fp is None:
     print(json.dumps({k: [m["rel"] for m in inv[k]] for k in ("principaux", "autres")}, indent=1))
     print("\n".join(" ".join(x) for x in list(studio._JOURNAL)[-15:]))
 d = fp["defauts"]
-verifie((d["sampler"], d["scheduler"], d["steps"], d["cfg"]) == ("euler", "beta", 12, 1.0),
-        f"réglages fineporn v7 = euler / beta / 12 / CFG 1 ({d['sampler']}/{d['scheduler']}/{d['steps']}/{d['cfg']})")
+verifie((d["sampler"], d["scheduler"], d["steps"], d["cfg"]) == ("euler", "simple", 8, 1.0),
+        f"réglages fineporn v5 = euler / simple / 8 / CFG 1 ({d['sampler']}/{d['scheduler']}/{d['steps']}/{d['cfg']})")
 verifie(fp["famille"] == "krea2", "fineporn reconnu comme modèle Krea 2")
 verifie(not studio.composants_manquants("krea2"), "encodeur de texte et VAE de Krea 2 trouvés")
 ad = inv["adaptateurs"]
@@ -104,12 +104,12 @@ def loras(g):
 
 
 ks = (noeuds(graphes["créer"], "KSampler") or noeuds(graphes["créer"], "KSamplerAdvanced"))
-verifie(ks and ks[0]["sampler_name"] == "euler" and ks[0]["scheduler"] == "beta" and ks[0]["steps"] == 12 and ks[0]["cfg"] == 1.0,
-        "Créer : graphe fineporn v7 avec euler / beta / 12 étapes / CFG 1")
+verifie(ks and ks[0]["sampler_name"] == "euler" and ks[0]["scheduler"] == "simple" and ks[0]["steps"] == 8 and ks[0]["cfg"] == 1.0,
+        "Créer : graphe fineporn v5 avec euler / simple / 8 étapes / CFG 1")
 verifie(any("sda" in x for x in loras(graphes["créer"])), "Créer : LoRA de variété SDA ajouté")
 for nom in ("retoucher classique", "anypaint", "identity V2 + personne", "identity v1.2", "general"):
     g = graphes[nom]
-    verifie(any("FinePorn_V7" in json.dumps(n["inputs"]) for n in g.values()), f"{nom} : modèle de base fineporn v7")
+    verifie(any("finepornV5_bf16" in json.dumps(n["inputs"]) for n in g.values()), f"{nom} : modèle de base fineporn v5")
 verifie(any("anypaint" in x for x in loras(graphes["anypaint"])), "AnyPaint : son LoRA")
 pt = noeuds(graphes["identity V2 + personne"], "Krea2EditModelPatch")
 verifie(pt and pt[0]["ref_boost"] == 2 and pt[0]["ref_position"] == "beside (right of target)" and "source_image_b" in pt[0],
