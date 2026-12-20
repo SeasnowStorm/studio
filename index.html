@@ -1025,7 +1025,9 @@ dialog{background:var(--surface);box-shadow:0 20px 60px rgba(0,0,0,.5)}
     <label class="champ"><span>Jeton Hugging Face, en lecture seule (dépôts protégés seulement) <em class="tres-discret" id="etat-cle-hf"></em></span>
       <input type="password" id="cle-hf" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="hf_…"></label>
     <button class="bouton principal plein" type="button" id="btn-cles">Enregistrer</button>
-    <button class="bouton danger plein" type="button" id="btn-oublier" style="margin-top:22px">Tout oublier sur cet appareil</button>
+    <button class="bouton plein" type="button" id="btn-reglages-defaut" style="margin-top:22px">Remettre les réglages par défaut</button>
+    <p class="tres-discret">Créer et Retoucher reprennent les réglages conseillés du modèle (étapes, CFG, échantillonneur, méthode…). Tes clés, ta clé Studio, « Ma liste » et tes workflows sont gardés.</p>
+    <button class="bouton danger plein" type="button" id="btn-oublier" style="margin-top:14px">Tout oublier sur cet appareil</button>
     <p class="tres-discret" style="margin-top:14px">Studio — version <span id="version-app"></span></p>
     </section></div>
   </div>
@@ -3687,6 +3689,13 @@ function brancher() {
   $("lien-modele").onchange = (e) => { const v = e.target.value.trim(); S.prefs.lienModele = /^https:\/\/([a-z]+\.)?runpod\.io\//.test(v) ? v : ""; if (v && !S.prefs.lienModele) toast("Lien non reconnu : il doit commencer par https://…runpod.io/", true); sauver(); rafraichirAccueil(); };
   $("r-reco-btn").onclick = installerRecoRetouche;
   $("manuel-terminer-ok").onclick = () => { S.prefs.aTerminer = null; sauver(); rafraichirAccueil(); };
+  $("btn-reglages-defaut").onclick = async () => {
+    if (!(await confirmer("Remettre les réglages par défaut ?", "Les derniers réglages de Créer et de Retoucher (modèle choisi, étapes, CFG, échantillonneur, méthode, prompt) sont effacés de cet appareil. Tes clés, ta clé Studio, « Ma liste » et tes workflows sont gardés.", "Remettre par défaut"))) return;
+    clearTimeout(sauverFormMinuteur); clearTimeout(sauverRTMinuteur); clearTimeout(sauverANMinuteur);   // pas de réécriture en attente
+    S.form = null; S.retouche = null; S.anime = null; sauver();
+    toast("Réglages remis par défaut.");
+    setTimeout(() => location.reload(), 300);   // laisse le stockage de l'appareil enregistrer avant de recharger
+  };
   $("btn-oublier").onclick = async () => {
     if (!(await confirmer("Tout oublier ?", "Tes clés (y compris la clé Studio), ta liste de modèles, tes workflows et tes derniers réglages sont effacés de cet appareil. Une nouvelle clé Studio sera créée : il faudra la recopier dans ton modèle Runpod, ou recevoir l'ancienne en autorisant cet appareil depuis un autre." + (sessionActive() ? " La session en cours continue sur Runpod : termine-la d'abord." : ""), "Oublier"))) return;
     S.cles = {}; S.liste = []; S.form = null; S.retouche = null; S.anime = null; S.workflows = []; RT.workflow = null; S.prefs = {liste: true}; S.cleStudio = b64e(aleatoire(32));
